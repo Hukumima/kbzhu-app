@@ -1,0 +1,43 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fix www folder and install
+        run: |
+          mkdir -p www
+          if [ -f wwwindex.html ]; then mv wwwindex.html www/index.html; fi
+          npm install
+          npx cap sync ios
+
+      - name: Add Camera Permissions
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Нужен доступ к камере для фото еды'" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Нужен доступ к галерее для выбора фото еды'" ios/App/App/Info.plist || true
+
+      - name: Build Xcode Archive
+        run: |
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -archivePath build/App.xcarchive archive CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r ios/App/build/App.xcarchive/Products/Applications/App.app Payload/
+          zip -r KBZHU_AI.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KBZHU_AI-ipa
+          path: KBZHU_AI.ipa
